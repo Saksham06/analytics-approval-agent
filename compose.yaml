@@ -2,7 +2,18 @@ services:
   lab:
     build: .
     environment:
-      DATABASE_URL: postgresql://postgres:demo-only@db/postgres
+      DATABASE_URL: postgresql://report_reader:reader-local@db/postgres
+      STATE_DB: /reviews/state.sqlite
+    volumes:
+      - reviews:/reviews
+    depends_on:
+      loader:
+        condition: service_completed_successfully
+  loader:
+    build: .
+    command: ["python", "-c", "from run import seed; seed()"]
+    environment:
+      LOADER_URL: postgresql://postgres:demo-only@db/postgres
     depends_on:
       db:
         condition: service_healthy
@@ -15,3 +26,6 @@ services:
       interval: 2s
       timeout: 4s
       retries: 30
+
+volumes:
+  reviews:

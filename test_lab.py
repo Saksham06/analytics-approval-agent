@@ -18,6 +18,28 @@ class Checks(unittest.TestCase):
         with patch.object(run.psycopg, "connect") as action:
             app = run.graph(InMemorySaver())
             c = {"configurable": {"thread_id": "review"}}
-            app.invoke({"question": "ctr by campaign"}, c)
+            app.invoke({"question": "ctr by campaign", "snapshot": "fixture"}, c)
             app.invoke(run.Command(resume="yes"), c)
             action.assert_not_called()
+
+    def test_expiry_and_identity(self):
+        for approved, reviewer, now, decision in [
+                (True, "sam", 9, "approve"), (True, "sam", 10, "expired"),
+                ("true", "sam", 1, "deny"), (True, " ", 1, "deny")]:
+            verdict = run.assess(dict(approved=approved, reviewer=reviewer), 10, now)
+            self.assertEqual(verdict["decision"], decision)
+
+    def test_changed_parameters(self):
+        sql, _ = run.compile_sql("ctr by campaign for 936")
+        with self.assertRaisesRegex(ValueError, "Plan changed"):
+            run.execute(dict(decision="approve", reviewer="operator", sql=sql,
+                             question="ctr by campaign for 936", params=[916]))
+
+    def test_invalid_export(self):
+        header = b"ad_id,xyz_campaign_id,Impressions,Clicks,Spent,Approved_Conversion\n"
+        row = b"1,936,100,0,0,1\n"
+        self.assertEqual(len(run.parse_export(header+row)), 1)
+        for invalid in (header, header+row+row, header+b"1,936,1,2,0,0",
+                        header+b"1,936,1,1,NaN,0"):
+            with self.assertRaises(ValueError):
+                run.parse_export(invalid)

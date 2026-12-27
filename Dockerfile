@@ -4,5 +4,6 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY *.py ./
 ENV HOME=/tmp PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HF_HUB_DISABLE_XET=1 OMP_NUM_THREADS=2
+RUN mkdir /reviews && chown 10001 /reviews
 USER 10001
 CMD ["sh","-c","python -m unittest -v && python run.py"]
