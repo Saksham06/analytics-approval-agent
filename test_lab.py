@@ -1,3 +1,4 @@
+import os
 import unittest
 import run
 
@@ -43,3 +44,28 @@ class Checks(unittest.TestCase):
                         header+b"1,936,1,1,NaN,0"):
             with self.assertRaises(ValueError):
                 run.parse_export(invalid)
+
+    @unittest.skipUnless(os.getenv("STATE_DB") and os.getenv("DATABASE_URL"), "requires Compose")
+    def test_review_survives_process_exit(self):
+        import json
+        import subprocess
+        import sys
+
+        def cli(*args, reject=False):
+            proc = subprocess.run([sys.executable, "review.py", *args],
+                                  capture_output=True, text=True, timeout=30)
+            if reject:
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertIn("no longer awaiting review", proc.stderr)
+                return
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            return json.loads(proc.stdout)
+
+        for action in ("approve", "deny"):
+            ticket = cli("submit", "ctr by campaign for 936")["ticket"]
+            self.assertFalse(cli("show", ticket).get("rows"))
+            decision = cli(action, ticket, "--reviewer", "ci")
+            self.assertEqual(decision["decision"], action)
+            self.assertEqual(bool(decision.get("rows")), action == "approve")
+            self.assertEqual(cli("show", ticket)["decision"], action)
+            cli("approve", ticket, "--reviewer", "second", reject=True)
